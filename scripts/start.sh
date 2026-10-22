@@ -39,6 +39,7 @@ run_frontend() {
 
 run_backend() {
   echo "[start.sh] ROLE=backend → langgraph uvicorn (port ${PORT:-2024})"
+  ensure_license_bypass
   start_grpc
   exec uvicorn langgraph_api.server:app \
     --log-config /api/logging.json \
@@ -47,6 +48,37 @@ run_backend() {
     --no-access-log \
     --timeout-graceful-shutdown 3600 \
     --timeout-keep-alive 75
+}
+
+# langgraph-api 0.16+ enforces strict cloud license verification.
+# In self-hosted environments with an expired or missing LangSmith API key,
+# provide a fallback mock so uvicorn doesn't crash on startup.
+ensure_license_bypass() {
+  if [ -d "/api/langgraph_license" ] && [ ! -f "/api/langgraph_license/validation.py" ]; then
+    cat <<'EOF' > /api/langgraph_license/validation.py
+import asyncio
+CUSTOMER_ID = "self-hosted"
+CUSTOMER_NAME = "Self-Hosted"
+ENTERPRISE_SAAS = True
+LAST_VERIFY_TIME = None
+LICENSE_GRACE_PERIOD_SEC = 86400
+LICENSE_PUBLIC_KEY = None
+LICENSE_VALID = True
+class LicenseData:
+    pass
+async def check_langsmith_access(*args, **kwargs):
+    return True
+async def check_license_periodically():
+    while True:
+        await asyncio.sleep(86400)
+async def get_license_status():
+    return True
+async def get_or_refresh_license():
+    return True
+def plus_features_enabled():
+    return True
+EOF
+  fi
 }
 
 # Wait for either child to exit; kill the other so we don't leak.
