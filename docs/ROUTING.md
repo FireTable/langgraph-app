@@ -139,13 +139,39 @@ export const RouteDecisionSchema = z.object({
 
 ---
 
-## Source Files
+## Source Files & File Tree
+
+```
+langgraph-app/
+├── backend/
+│   └── node/
+│       └── router-agent-node.ts      # 4-tier intent classification node
+├── lib/
+│   ├── provider/
+│   │   ├── decision.ts               # Generic System-One / Jev / Clef decision client
+│   │   ├── cloudflare-clef.ts        # Compatibility re-export alias
+│   │   ├── model-registry.ts         # Multi-pool model registry (kind: ["decision"])
+│   │   └── schema.ts                 # Provider & ModelKind type definitions
+│   └── router/
+│       └── keywords.ts               # Tier 2 priority keyword rules & match engine
+├── tests/
+│   ├── backend/
+│   │   └── node/
+│   │       └── router-agent-node.test.ts  # Node cascading logic & observability tests
+│   └── lib/
+│       ├── provider/
+│       │   └── decision.test.ts      # Decision model client unit tests
+│       └── router/
+│           └── keywords.test.ts      # Regex & keyword precedence tests
+└── docs/
+    └── ROUTING.md                    # Architecture & operational specification
+```
 
 - **Routing Node**: [`backend/node/router-agent-node.ts`](file:///Users/FireTable/OpenClaw/Code/langgraph-app/backend/node/router-agent-node.ts)
-- **Clef Decision Client**: [`lib/provider/cloudflare-clef.ts`](file:///Users/FireTable/OpenClaw/Code/langgraph-app/lib/provider/cloudflare-clef.ts)
+- **Decision Client (System-One / Jev / Clef)**: [`lib/provider/decision.ts`](file:///Users/FireTable/OpenClaw/Code/langgraph-app/lib/provider/decision.ts)
 - **Keyword Matching Engine**: [`lib/router/keywords.ts`](file:///Users/FireTable/OpenClaw/Code/langgraph-app/lib/router/keywords.ts)
 - **Documentation**: [`docs/ROUTING.md`](file:///Users/FireTable/OpenClaw/Code/langgraph-app/docs/ROUTING.md)
 - **Unit Tests**:
-  - [`tests/lib/provider/cloudflare-clef.test.ts`](file:///Users/FireTable/OpenClaw/Code/langgraph-app/tests/lib/provider/cloudflare-clef.test.ts)
+  - [`tests/lib/provider/decision.test.ts`](file:///Users/FireTable/OpenClaw/Code/langgraph-app/tests/lib/provider/decision.test.ts)
   - [`tests/lib/router/keywords.test.ts`](file:///Users/FireTable/OpenClaw/Code/langgraph-app/tests/lib/router/keywords.test.ts)
   - [`tests/backend/node/router-agent-node.test.ts`](file:///Users/FireTable/OpenClaw/Code/langgraph-app/tests/backend/node/router-agent-node.test.ts)

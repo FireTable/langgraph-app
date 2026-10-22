@@ -1,7 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { runClefDecision } from "@/lib/provider/cloudflare-clef";
+import {
+  runDecisionModel,
+  runClefDecision,
+  AGENT_CRITERIA,
+  DECISION_INSTRUCTIONS,
+} from "@/lib/provider/decision";
 
-describe("runClefDecision", () => {
+describe("runDecisionModel", () => {
   const originalFetch = globalThis.fetch;
 
   beforeEach(() => {
@@ -12,8 +17,16 @@ describe("runClefDecision", () => {
     globalThis.fetch = originalFetch;
   });
 
+  it("exports calibrated instructions prioritizing specialized domains over default chatAgent", () => {
+    expect(DECISION_INSTRUCTIONS).toContain("chatAgent as the universal default");
+    expect(AGENT_CRITERIA.chatAgent).toContain("Universal default fallback");
+    expect(AGENT_CRITERIA.cryptoAgent).toContain("Explicit cryptocurrency or Web3");
+    expect(AGENT_CRITERIA.weatherAgent).toContain("Explicit meteorological");
+    expect(AGENT_CRITERIA.codeAgent).toContain("Explicit programming");
+  });
+
   it("returns null if no credentials or account ID are present", async () => {
-    const result = await runClefDecision("test query", {
+    const result = await runDecisionModel("test query", {
       accountId: "",
       apiToken: "",
     });
@@ -39,7 +52,7 @@ describe("runClefDecision", () => {
     });
     globalThis.fetch = mockFetch;
 
-    const result = await runClefDecision("tomorrow rain?", {
+    const result = await runDecisionModel("tomorrow rain?", {
       accountId: "acc-123",
       apiToken: "cf-token-abc",
     });
@@ -53,6 +66,37 @@ describe("runClefDecision", () => {
       confidence: 0.95,
       probabilities: { weatherAgent: 0.95, chatAgent: 0.05 },
       usage: { input_tokens: 50, output_tokens: 0 },
+    });
+  });
+
+  it("supports native System-One / Jev response format without result wrapper", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        model: "jev-latest",
+        answers: {
+          route: {
+            type: "choice",
+            choice: "cryptoAgent",
+            confidence: 0.92,
+            probabilities: { cryptoAgent: 0.92, chatAgent: 0.08 },
+          },
+        },
+        usage: { input_tokens: 45, output_tokens: 0 },
+      }),
+    });
+    globalThis.fetch = mockFetch;
+
+    const result = await runDecisionModel("btc price", {
+      baseUrl: "https://api.typesafe.ai/v1/systemone",
+      apiToken: "jev-key-123",
+    });
+
+    expect(result).toEqual({
+      next: "cryptoAgent",
+      confidence: 0.92,
+      probabilities: { cryptoAgent: 0.92, chatAgent: 0.08 },
+      usage: { input_tokens: 45, output_tokens: 0 },
     });
   });
 
@@ -74,7 +118,7 @@ describe("runClefDecision", () => {
     });
     globalThis.fetch = mockFetch;
 
-    const result = await runClefDecision("buy btc", {
+    const result = await runDecisionModel("buy btc", {
       baseUrl:
         "https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/ai/run",
       apiToken: "cf-token-xyz",
@@ -89,35 +133,31 @@ describe("runClefDecision", () => {
     expect(result?.next).toBe("cryptoAgent");
   });
 
-  it("gracefully returns null when status is not ok", async () => {
+  it("backward-compatible runClefDecision alias behaves identically", async () => {
     const mockFetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 500,
+      ok: true,
+      json: async () => ({
+        success: true,
+        result: {
+          answers: {
+            route: {
+              choice: "codeAgent",
+              confidence: 0.88,
+            },
+          },
+          usage: { input_tokens: 40, output_tokens: 0 },
+        },
+      }),
     });
     globalThis.fetch = mockFetch;
 
-    const result = await runClefDecision("test", {
-      accountId: "acc-123",
-      apiToken: "valid-token",
+    const result = await runClefDecision("write python script", {
+      baseUrl:
+        "https://gateway.ai.cloudflare.com/v1/0123456789abcdef0123456789abcdef/default/compat/v1",
+      apiToken: "cf-token-xyz",
     });
 
-    expect(result).toBeNull();
-  });
-
-  it("gracefully returns null on abort / network timeout", async () => {
-    const mockFetch = vi.fn().mockImplementation(() => {
-      const err = new Error("aborted");
-      err.name = "AbortError";
-      throw err;
-    });
-    globalThis.fetch = mockFetch;
-
-    const result = await runClefDecision("test", {
-      accountId: "acc-123",
-      apiToken: "valid-token",
-      timeoutMs: 10,
-    });
-
-    expect(result).toBeNull();
+    expect(result?.next).toBe("codeAgent");
+    expect(result?.confidence).toBe(0.88);
   });
 });

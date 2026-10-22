@@ -10,7 +10,7 @@ import { prepareMessagesForInvoke, loadThreadSummariesForPrompt } from "@/backen
 import { extractUserId } from "@/backend/memory/recall";
 import { getAgentPrompt } from "@/backend/prompt/loader";
 import { matchKeywordRoute, extractTextFromMessage } from "@/lib/router/keywords";
-import { AGENT_CRITERIA, runClefDecision } from "@/lib/provider/cloudflare-clef";
+import { AGENT_CRITERIA, runDecisionModel } from "@/lib/provider/decision";
 import { getDecisionModelConfig } from "@/lib/provider/model-registry";
 import { capturingHandler } from "@/backend/callbacks";
 import { recordLlmCall, computeCredits } from "@/lib/credit/charge";
@@ -92,7 +92,7 @@ export async function routerAgentNode(
         const shouldTrace = typeof threadId === "string" && threadId.length > 0;
 
         const promptText = [
-          "system: You are a fast intent classification decision model. Select the specialized sub-agent that best satisfies the criteria for the user's request.",
+          "system: You are a fast intent classification decision model. Route the user request to a specialized sub-agent if their domain criteria are clearly satisfied; otherwise choose chatAgent as the universal default.",
           "",
           "Candidate sub-agents and classification criteria:",
           ...Object.entries(AGENT_CRITERIA).map(([agent, desc]) => `• ${agent}: ${desc}`),
@@ -123,7 +123,7 @@ export async function routerAgentNode(
         }
 
         try {
-          const clefResult = await runClefDecision(userText, {
+          const clefResult = await runDecisionModel(userText, {
             apiToken: decisionConfig.apiKey,
             baseUrl: decisionConfig.baseUrl,
             model: decisionConfig.modelName,

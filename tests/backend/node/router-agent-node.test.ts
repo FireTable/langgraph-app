@@ -31,10 +31,11 @@ vi.mock("@/backend/model", () => {
   };
 });
 
-vi.mock("@/lib/provider/cloudflare-clef", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/provider/cloudflare-clef")>();
+vi.mock("@/lib/provider/decision", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/provider/decision")>();
   return {
     ...actual,
+    runDecisionModel: (...args: unknown[]) => mockRunClefDecision(...args),
     runClefDecision: (...args: unknown[]) => mockRunClefDecision(...args),
   };
 });

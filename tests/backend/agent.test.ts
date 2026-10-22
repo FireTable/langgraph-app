@@ -28,7 +28,8 @@ vi.mock("@/backend/model", () => {
   };
 });
 
-vi.mock("@/lib/provider/cloudflare-clef", () => ({
+vi.mock("@/lib/provider/decision", () => ({
+  runDecisionModel: vi.fn().mockResolvedValue(null),
   runClefDecision: vi.fn().mockResolvedValue(null),
 }));
 
