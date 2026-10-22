@@ -96,7 +96,7 @@ export interface KeywordMatchResult {
 /**
  * Extract clean string text content from a BaseMessage.
  */
-function extractTextFromMessage(message: BaseMessage): string {
+export function extractTextFromMessage(message: BaseMessage): string {
   if (typeof message.content === "string") {
     return message.content;
   }

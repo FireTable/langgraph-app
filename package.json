@@ -1,6 +1,6 @@
 {
   "name": "langgraph-app",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Self-hostable chat app: streaming LangGraph StateGraph agents into an assistant-ui thread, persistent threads in Postgres, per-LLM-call credit quota with an admin console, R2-backed chat attachments, memory + thread summaries, observability waterfall, OAuth + email auth.",
   "keywords": [

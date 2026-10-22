@@ -15,9 +15,19 @@ export const providerApiKeySchema = z.object({
 // embedding model for KB chunks, extract = chat model earmarked for
 // structured-output extraction (entity/relationship/theme triples
 // from KB chunks), eval = LLM-as-a-Judge, rerank = document reranking,
-// pic = image generation (fal.ai flux / etc. — see backend/tool/image/generate-image.ts).
+// pic = image generation (fal.ai flux / etc. — see backend/tool/image/generate-image.ts),
+// decision = fast non-autoregressive decision/classification model (Clef-flash, Jev, etc.).
 // A single upstream model can serve multiple kinds.
-export const modelKindSchema = z.enum(["chat", "ocr", "embed", "extract", "rerank", "eval", "pic"]);
+export const modelKindSchema = z.enum([
+  "chat",
+  "ocr",
+  "embed",
+  "extract",
+  "rerank",
+  "eval",
+  "pic",
+  "decision",
+]);
 
 export const modelConfigSchema = z.object({
   name: z.string().min(1).max(128),

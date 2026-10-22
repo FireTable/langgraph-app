@@ -9,17 +9,19 @@ Resolution paths:
 3. **`lib/provider/model-registry.ts:getOcrModelFromDB(opts?)` / `getExtractModelFromDB(opts?)` / `getEmbeddingModelFromDB(opts?)` / `getRerankModelFromDB(opts?)`** — kind-aware variants for the non-chat pools (KB v3). Each filters on `kind.includes("<kind>")` and is round-robin-independent from the chat pool, so a chat burst doesn't starve an OCR pick. `getExtractModelFromDB` falls back to the chat pool when no tuple has `"extract"` in its `kind` list — every chat model is a valid structured-output caller, so the wiring is non-breaking for fresh installs that haven't flagged a model for extract work yet.
 4. **`lib/provider/model-registry.ts:invalidateModelCache(key?)`** — called by every admin CUD route (`POST/PATCH/DELETE` under `/api/admin/providers/**`). Without an arg, clears the entire LRU; with a key, drops just that entry.
 
-## Model `kind` — five-way capability split
+## Model `kind` — capability split
 
-Each row inside `provider.models[]` carries a `kind: ("chat" | "ocr" | "embed" | "extract" | "rerank")[]` array. A single model can serve multiple pools — `kind: ["chat","ocr"]` makes gpt-4o eligible for both. The route is decided by the caller, not by `kind`; `kind` is only a filter on the registry. Omitting `kind` on POST auto-fills `["chat"]` (back-compat with seed rows created before KB v3).
+Each row inside `provider.models[]` carries a `kind: ("chat" | "ocr" | "embed" | "extract" | "rerank" | "eval" | "decision")[]` array. A single model can serve multiple pools — `kind: ["chat","ocr"]` makes gpt-4o eligible for both. The route is decided by the caller, not by `kind`; `kind` is only a filter on the registry. Omitting `kind` on POST auto-fills `["chat"]` (back-compat with seed rows created before KB v3).
 
-| `kind`    | What runs                                                                   | Caller today                                                                       |
-| --------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `chat`    | Reasoning + tool use (the default pool)                                     | Every sub-agent + 5 LangGraph nodes (see [`docs/MEMORY.md`](./MEMORY.md) topology) |
-| `ocr`     | Vision-capable chat models used for PDF page → markdown (`kbAgent.ocrNode`) | `backend/agent/kb-agent.ts`                                                        |
-| `embed`   | Dense-vector models for KB chunk embeddings                                 | `backend/agent/kb-agent.ts` (`OpenAIEmbeddings` from `@langchain/openai`)          |
-| `extract` | Chat models earmarked for structured-output extraction                      | Optional — falls back to the `chat` pool when no tuple has `extract` in `kind`     |
-| `rerank`  | Cross-encoder / Reranker APIs (Cohere, Jina, …)                             | `lib/kb/search.ts` when registered; otherwise the search skips the second stage    |
+| `kind`     | What runs                                                                       | Caller today                                                                       |
+| ---------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `chat`     | Reasoning + tool use (the default pool)                                         | Every sub-agent + 5 LangGraph nodes (see [`docs/MEMORY.md`](./MEMORY.md) topology) |
+| `ocr`      | Vision-capable chat models used for PDF page → markdown (`kbAgent.ocrNode`)     | `backend/agent/kb-agent.ts`                                                        |
+| `embed`    | Dense-vector models for KB chunk embeddings                                     | `backend/agent/kb-agent.ts` (`OpenAIEmbeddings` from `@langchain/openai`)          |
+| `extract`  | Chat models earmarked for structured-output extraction                          | Optional — falls back to the `chat` pool when no tuple has `extract` in `kind`     |
+| `rerank`   | Cross-encoder / Reranker APIs (Cohere, Jina, …)                                 | `lib/kb/search.ts` when registered; otherwise the search skips the second stage    |
+| `eval`     | LLM-as-a-Judge evaluation models                                                | `lib/eval/` runner for benchmark & rubric judging                                  |
+| `decision` | System-One fast intent classification models (e.g. `@cf/cloudflare/clef-flash`) | `backend/node/router-agent-node.ts` (Tier 3 fast router)                           |
 
 See [`docs/ADMIN.md`](./ADMIN.md) § Model registration for the admin UI surface and [`docs/APIS.md`](./APIS.md) § Admin for the request/response shape.
 

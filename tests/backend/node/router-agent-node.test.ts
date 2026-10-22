@@ -1,22 +1,46 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockInvokeStructured, mockInvoke, mockWithStructuredArgs } = vi.hoisted(() => ({
+const {
+  mockInvokeStructured,
+  mockInvoke,
+  mockWithStructuredArgs,
+  mockRunClefDecision,
+  mockGetDecisionModelConfig,
+} = vi.hoisted(() => ({
   mockInvokeStructured: vi.fn(),
   mockInvoke: vi.fn(),
   mockWithStructuredArgs: vi.fn(),
+  mockRunClefDecision: vi.fn(),
+  mockGetDecisionModelConfig: vi.fn(),
 }));
 
 // The router binds `chatModel.withStructuredOutput(...)` at module load
 // time. We mock `withStructuredOutput` to return a stub whose `.invoke`
 // is mockInvokeStructured, so the router's call lands in our control.
-vi.mock("@/backend/model", () => ({
-  getChatModel: async () => ({
+vi.mock("@/backend/model", () => {
+  const stub = {
     invoke: (...args: unknown[]) => mockInvoke(...args),
     withStructuredOutput: (...args: unknown[]) => {
       mockWithStructuredArgs(...args);
       return { invoke: (...args: unknown[]) => mockInvokeStructured(...args) };
     },
-  }),
+  };
+  return {
+    getChatModel: async () => stub,
+    getDecisionModel: async () => stub,
+  };
+});
+
+vi.mock("@/lib/provider/cloudflare-clef", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/provider/cloudflare-clef")>();
+  return {
+    ...actual,
+    runClefDecision: (...args: unknown[]) => mockRunClefDecision(...args),
+  };
+});
+
+vi.mock("@/lib/provider/model-registry", () => ({
+  getDecisionModelConfig: (...args: unknown[]) => mockGetDecisionModelConfig(...args),
 }));
 
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
@@ -28,9 +52,81 @@ beforeEach(() => {
   mockInvokeStructured.mockReset();
   mockInvoke.mockReset();
   mockWithStructuredArgs.mockReset();
+  mockRunClefDecision.mockReset();
+  mockGetDecisionModelConfig.mockReset();
+  // Default to null so tests fall back to chatModel unless explicitly testing Clef-flash
+  mockGetDecisionModelConfig.mockResolvedValue(null);
+  mockRunClefDecision.mockResolvedValue(null);
 });
 
 describe("routerAgentNode", () => {
+  it("routes via Clef-flash System-One decision when decision config is present and confidence >= 0.7", async () => {
+    mockGetDecisionModelConfig.mockResolvedValueOnce({
+      source: "db",
+      providerId: "cloudflare",
+      modelName: "@cf/cloudflare/clef-flash",
+      apiKey: "test-api-token",
+      accountId: "acc-123",
+    });
+    mockRunClefDecision.mockResolvedValueOnce({
+      next: "weatherAgent",
+      confidence: 0.94,
+      probabilities: { weatherAgent: 0.94, chatAgent: 0.06 },
+    });
+
+    const result = await routerAgentNode({
+      messages: [new HumanMessage("tomorrow wear shorts or coat?")],
+    });
+
+    expect(result).toEqual({
+      routerDecision: {
+        next: "weatherAgent",
+        source: "decision",
+        confidence: 0.94,
+        probabilities: { weatherAgent: 0.94, chatAgent: 0.06 },
+      },
+    });
+    // System-One decision should NOT invoke the fallback ChatModel
+    expect(mockInvokeStructured).not.toHaveBeenCalled();
+  });
+
+  it("falls back to chatModel when Clef-flash confidence is below 0.7", async () => {
+    mockGetDecisionModelConfig.mockResolvedValueOnce({
+      source: "env",
+      modelName: "@cf/cloudflare/clef-flash",
+      apiKey: "env-token",
+    });
+    mockRunClefDecision.mockResolvedValueOnce({
+      next: "weatherAgent",
+      confidence: 0.55,
+    });
+    mockInvokeStructured.mockResolvedValueOnce({ next: "chatAgent" });
+
+    const result = await routerAgentNode({
+      messages: [new HumanMessage("ambiguous text")],
+    });
+
+    expect(result).toEqual({
+      routerDecision: { next: "chatAgent", source: "llm" },
+    });
+    expect(mockInvokeStructured).toHaveBeenCalled();
+  });
+
+  it("directly falls back to chatModel when neither DB nor .env has decision config", async () => {
+    mockGetDecisionModelConfig.mockResolvedValueOnce(null);
+    mockInvokeStructured.mockResolvedValueOnce({ next: "chatAgent" });
+
+    const result = await routerAgentNode({
+      messages: [new HumanMessage("tell me a philosophy joke")],
+    });
+
+    expect(result).toEqual({
+      routerDecision: { next: "chatAgent", source: "llm" },
+    });
+    expect(mockRunClefDecision).not.toHaveBeenCalled();
+    expect(mockInvokeStructured).toHaveBeenCalled();
+  });
+
   it("returns the LLM structured-output object with source: llm on fallback", async () => {
     mockInvokeStructured.mockResolvedValueOnce({ next: "chatAgent" });
 
@@ -55,7 +151,8 @@ describe("routerAgentNode", () => {
         matchedKey: "天气",
       },
     });
-    // Keyword match should NOT invoke the LLM
+    // Keyword match should NOT invoke Clef or ChatModel
+    expect(mockRunClefDecision).not.toHaveBeenCalled();
     expect(mockInvokeStructured).not.toHaveBeenCalled();
   });
 
@@ -71,6 +168,7 @@ describe("routerAgentNode", () => {
         matchedKey: "/\\b(btc|eth|usdt|usdc|doge|shib)\\b/i",
       },
     });
+    expect(mockRunClefDecision).not.toHaveBeenCalled();
     expect(mockInvokeStructured).not.toHaveBeenCalled();
   });
 
@@ -87,6 +185,7 @@ describe("routerAgentNode", () => {
           "/(写|编写|生成|重构|优化|运行|调试|修复)[\\s\\S]{0,15}(代码|脚本|程序|函数|接口|正则)/i",
       },
     });
+    expect(mockRunClefDecision).not.toHaveBeenCalled();
     expect(mockInvokeStructured).not.toHaveBeenCalled();
   });
 

@@ -3,6 +3,7 @@ import type { Embeddings } from "@langchain/core/embeddings";
 
 import {
   getChatModelFromDB,
+  getDecisionModelFromDB,
   getEmbeddingModelFromDB,
   getExtractModelFromDB,
   getOcrModelFromDB,
@@ -109,6 +110,18 @@ export async function getEmbeddingModel(opts: GetChatModelOpts = {}): Promise<Em
  */
 export async function getExtractModel(opts: GetChatModelOpts = {}): Promise<ChatOpenAI> {
   return (await getExtractModelFromDB(opts)) as ChatOpenAI;
+}
+
+/**
+ * Retrieve the decision model (for router / system-one classification).
+ * Falls back to chat model if no decision model is registered.
+ */
+export async function getDecisionModel(opts: GetChatModelOpts = {}): Promise<ChatOpenAI> {
+  try {
+    return (await getDecisionModelFromDB(opts)) as ChatOpenAI;
+  } catch {
+    return buildEnvChatModel();
+  }
 }
 
 /**

@@ -41,7 +41,18 @@ export type ProviderApiKey = {
 //             fetch_url → r.jina.ai, which serves unauthenticated
 //             traffic); fal.ai is paid, we just ship a mock fallback
 //             so dev doesn't need a key.
-export type ModelKind = "chat" | "ocr" | "embed" | "extract" | "rerank" | "eval" | "pic";
+//   decision — fast non-autoregressive decision/classification models
+//              (e.g. Cloudflare @cf/cloudflare/clef-flash, Jev, Laya)
+//              used for intent routing and guardrails.
+export type ModelKind =
+  | "chat"
+  | "ocr"
+  | "embed"
+  | "extract"
+  | "rerank"
+  | "eval"
+  | "pic"
+  | "decision";
 
 /**
  * Per-model rate config inside `provider.models`.

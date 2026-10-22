@@ -2,7 +2,7 @@
 
 ## Architecture Overview
 
-The routing node (`routerAgentNode`) in the LangGraph architecture utilizes a three-tier cascade routing design (Tiered Routing Cascade) to minimize response latency and LLM Token expenditure while maintaining high classification precision.
+The routing node (`routerAgentNode`) in the LangGraph architecture utilizes a four-tier cascade routing design (Tiered Routing Cascade) to minimize response latency and LLM Token expenditure while maintaining high classification precision.
 
 ```
                        +-------------------------------+
@@ -31,15 +31,25 @@ The routing node (`routerAgentNode`) in the LangGraph architecture utilizes a th
                                                   |                 |
                                                   v                 v
                                        +-------------------+   +-------------------------------+
-                                       | Target Agent      |   | Tier 3: LLM Fallback Classifier|
-                                       | source: "keyword" |   | withStructuredOutput          |
+                                       | Target Agent      |   | Tier 3: Clef-flash System-One |
+                                       | source: "keyword" |   | Decision Model (Confidence>0.7|
                                        +-------------------+   +---------------+---------------+
                                                                                |
-                                                                               v
-                                                                   +-------------------+
-                                                                   | Target Agent      |
-                                                                   | source: "llm"     |
-                                                                   +-------------------+
+                                                                      +--------+--------+
+                                                                      |                 |
+                                                                   (Match)           (Miss)
+                                                                      |                 |
+                                                                      v                 v
+                                                           +-------------------+   +-------------------------------+
+                                                           | Target Agent      |   | Tier 4: LLM Fallback Classifier|
+                                                           | source: "decision"|   | withStructuredOutput          |
+                                                           +-------------------+   +---------------+---------------+
+                                                                                                   |
+                                                                                                   v
+                                                                                       +-------------------+
+                                                                                       | Target Agent      |
+                                                                                       | source: "llm"     |
+                                                                                       +-------------------+
 ```
 
 ---
@@ -63,12 +73,55 @@ The routing node (`routerAgentNode`) in the LangGraph architecture utilizes a th
 - **Metadata**: Includes `source: "keyword"` and the exact matched rule string (`matchedKey`).
 - **Latency**: `< 1ms`
 
-### Tier 3: LLM Structured Output Fallback (`source: "llm"`)
+### Tier 3: System-One Decision Model (`source: "decision"`)
 
-- **Trigger**: Triggered when both Tier 1 and Tier 2 short-circuits pass without a match.
-- **Mechanism**: Invokes LLM with `withStructuredOutput(InvokeRouteDecisionSchema)` for deep semantic intent classification.
+- **Trigger**: Triggered when Tier 1 (Rules) and Tier 2 (Keywords) miss, and decision model configuration is available.
+- **Provider Resolution Hierarchy**:
+  1. **Route A (DB Provider Priority)**: Queries Postgres `provider` table for any enabled provider with a model flagged with `kind: ["decision"]`. Extracts `baseUrl`, decrypted Bearer key, and model name.
+  2. **Route B (Generic Env Fallback)**: If no DB decision model is configured, reads generic environment variables:
+     - `DECISION_MODEL_BASE_URL` (Cloudflare Workers AI endpoint, AI Gateway URL, or private inference proxy)
+     - `DECISION_MODEL_API_KEY` (Standard Bearer token)
+     - `DECISION_MODEL_NAME` (Defaults to `@cf/cloudflare/clef-flash`)
+  3. **Route C (Chat Fallback)**: If neither Route A nor Route B exists, Tier 3 is skipped and execution proceeds directly to Tier 4 with `source: "llm"`.
+- **Mechanism**: Calls Cloudflare Workers AI `@cf/cloudflare/clef-flash` (or Jev-compatible System-One decision model) using typed question schemas (`questions.route: { type: "choice", instructions, criteria }`). Instead of autoregressive text generation, it evaluates probabilities across allowable options directly against the input state.
+- **Criteria Definition**:
+  - `weatherAgent`: Meteorological conditions, temperature, rain, forecast, air quality.
+  - `cryptoAgent`: Cryptocurrency, tokens, market prices, BTC, ETH, swap, wallet.
+  - `codeAgent`: Programming code, scripts, algorithms, data conversion, precise math formulas.
+  - `chatAgent`: General conversation, translation, explanation, knowledge Q&A, writing, fallback.
+- **Confidence Gate**: Requires calibrated confidence `confidence >= 0.70`. If confidence drops below 0.70 or the decision call encounters network errors, the router gracefully falls back to Tier 4 without interrupting the user.
+- **Latency & Resource Profile**:
+  - Latency: `150ms - 300ms`
+  - Output tokens: `0` (Zero token generation waste)
+  - Input tokens: Typically `~230` tokens (only user message + question criteria)
+
+### Tier 4: LLM Structured Output Fallback (`source: "llm"`)
+
+- **Trigger**: Triggered when Tiers 1-3 pass without a conclusive match, or when the decision model is unconfigured / below confidence threshold.
+- **Mechanism**: Invokes structured decision model with `withStructuredOutput(InvokeRouteDecisionSchema)` for deep semantic intent classification.
 - **Target Agents**: `weatherAgent` | `cryptoAgent` | `codeAgent` | `chatAgent` (default fallback)
-- **Latency**: `200ms - 1s`
+- **Latency**: `500ms - 2.5s`
+
+---
+
+## Observability & Credit Metering
+
+### Observability Tracing
+
+Every invocation of the decision model is captured by `CapturingHandler` and surfaced in the Observability waterfall:
+
+- **`▼ System` Message**: Full classification instructions and the complete list of candidate sub-agents with their respective criteria.
+- **`▼ Human` Message**: The user's input prompt.
+- **`▼ Ai` Message**: Complete decision result containing `choice`, `confidence`, and the full `probabilities` breakdown.
+- **`FIELDS` Sidebar**: Structured key-value display of `choice`, `source: "decision"`, and `confidence`.
+- **Diagnostic Fallback Tracing**: When a fallback occurs, the trace records `status: "fallback_to_chat"` along with the explicit reason (e.g. `low_confidence (0.65 < 0.70)` or `clef_request_null_or_error`).
+
+### Credit Accounting
+
+When a user session is active (`userId` present):
+
+- Clef decision model executions are recorded in `credit_usage_log` with `agentName: "routerAgent"` and `modelName: "@cf/cloudflare/clef-flash"`.
+- Credits are deducted using the provider's configured rate (`computeCredits(usage, rate)`). If the provider rates are set to `0`, the usage is logged for audit without billing the user.
 
 ---
 
@@ -77,8 +130,10 @@ The routing node (`routerAgentNode`) in the LangGraph architecture utilizes a th
 ```typescript
 export const RouteDecisionSchema = z.object({
   next: z.enum(["weatherAgent", "chatAgent", "cryptoAgent", "codeAgent", "kbAgent"]),
-  source: z.enum(["rule", "keyword", "llm"]).optional(),
+  source: z.enum(["rule", "keyword", "decision", "llm"]).optional(),
   matchedKey: z.string().optional(),
+  confidence: z.number().optional(),
+  probabilities: z.record(z.string(), z.number()).optional(),
 });
 ```
 
@@ -87,8 +142,10 @@ export const RouteDecisionSchema = z.object({
 ## Source Files
 
 - **Routing Node**: [`backend/node/router-agent-node.ts`](file:///Users/FireTable/OpenClaw/Code/langgraph-app/backend/node/router-agent-node.ts)
+- **Clef Decision Client**: [`lib/provider/cloudflare-clef.ts`](file:///Users/FireTable/OpenClaw/Code/langgraph-app/lib/provider/cloudflare-clef.ts)
 - **Keyword Matching Engine**: [`lib/router/keywords.ts`](file:///Users/FireTable/OpenClaw/Code/langgraph-app/lib/router/keywords.ts)
 - **Documentation**: [`docs/ROUTING.md`](file:///Users/FireTable/OpenClaw/Code/langgraph-app/docs/ROUTING.md)
 - **Unit Tests**:
+  - [`tests/lib/provider/cloudflare-clef.test.ts`](file:///Users/FireTable/OpenClaw/Code/langgraph-app/tests/lib/provider/cloudflare-clef.test.ts)
   - [`tests/lib/router/keywords.test.ts`](file:///Users/FireTable/OpenClaw/Code/langgraph-app/tests/lib/router/keywords.test.ts)
   - [`tests/backend/node/router-agent-node.test.ts`](file:///Users/FireTable/OpenClaw/Code/langgraph-app/tests/backend/node/router-agent-node.test.ts)

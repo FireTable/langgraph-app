@@ -1,12 +1,13 @@
 # LangGraph App
 
-> Self-hostable chat application streaming LangGraph StateGraph agents into an assistant-ui thread, with persistent threads in Postgres, per-LLM-call credit quotas, Knowledge Base (Hybrid + GraphRAG), cross-conversation memory, observability waterfall, and an in-app Agent Evaluation Studio (LLM-as-a-Judge + per-agent benchmark datasets).
+> Self-hostable chat application streaming LangGraph StateGraph agents into an assistant-ui thread, with 4-tier System-One intent routing, persistent threads in Postgres, per-LLM-call credit quotas, Knowledge Base (Hybrid + GraphRAG), cross-conversation memory, observability waterfall, and an in-app Agent Evaluation Studio (LLM-as-a-Judge + per-agent benchmark datasets).
 
 ## Overview
-LangGraph App provides an enterprise-ready, open-source AI agent platform built with Next.js, LangGraph, Drizzle ORM, and PostgreSQL (pgvector). It features dual-graph background execution, real-time token streaming, tool composition, multi-model provider management, and a built-in eval platform that scores every production run with rubric-aware AI Judges and replays synthetic benchmarks through any agent.
+LangGraph App provides an enterprise-ready, open-source AI agent platform built with Next.js, LangGraph, Drizzle ORM, and PostgreSQL (pgvector). It features dual-graph background execution, real-time token streaming, 4-tier cascaded System-One intent routing (~200ms classification with zero token waste), tool composition, multi-model provider management, and a built-in eval platform that scores every production run with rubric-aware AI Judges and replays synthetic benchmarks through any agent.
 
 ## Core Features
 - **LangGraph StateGraph Engine**: Stream agent output, execution states, tool calls, and subgraph checkpoints.
+- **System-One Intent Routing**: 4-tier cascaded architecture (Rule $\rightarrow$ Keyword $\rightarrow$ System-One Decision $\rightarrow$ LLM fallback). Evaluates user requests via non-autoregressive decision models (e.g. `@cf/cloudflare/clef-flash` / Jev family) in ~200ms with zero generation token waste, eliminating heavy LLM double-turn costs.
 - **Knowledge Base (KB v3)**: Hybrid vector & keyword search (pgvector + BM25) coupled with GraphRAG entity-relationship search. Per-agent ingestion runs surface under `pageToMarkdown`, `chunkExtract`, `chunkAlignment` in the Eval Studio's Online Executions.
 - **Agent Evaluation Studio** (`/admin/eval`): Per-agent rubrics, offline benchmark datasets, AI-Judge scoring via a dedicated `evalAgent` graph, and a per-agent Online Executions waterfall. Eleven agent IDs are seeded (`chatAgent`, `routerAgent`, `weatherAgent`, `cryptoAgent`, `codeAgent`, `pageToMarkdown`, `chunkExtract`, `chunkAlignment`, `renameThreadAgent`, `threadSummarizeAgent`, `judgeByLLM`).
 - **A/B Testing & Sticky Traffic Split**: Per-`prompt_variant` traffic weights with sticky `(userId, agent)` assignments. Edits via Prompt Studio card; takes effect on the next `prepareDataNode` lookup.
@@ -20,5 +21,6 @@ LangGraph App provides an enterprise-ready, open-source AI agent platform built 
 - [Full LLM Specification](/llms-full.txt): Complete technical architecture, database schemas, and API documentation.
 - [GitHub Repository](https://github.com/FireTable/langgraph-app): Source code, setup instructions, and issue tracker.
 - [Public Site](https://ai.firetable.tech): Live demo and administration interface.
+- [Routing & System-One Docs](https://github.com/FireTable/langgraph-app/blob/main/docs/ROUTING.md): 4-tier cascaded intent router architecture and System-One decision model integration.
 - [Evaluation Docs](https://github.com/FireTable/langgraph-app/blob/main/docs/EVALUATION.md): Agent Evaluation Studio architecture and ops.
 - [API Docs](https://github.com/FireTable/langgraph-app/blob/main/docs/APIS.md): Per-endpoint request / response / status codes for every route under `app/api/`.

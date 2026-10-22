@@ -6,7 +6,7 @@ import { LandingMotionProvider } from "@/components/landing/landing-motion-provi
 
 const TITLE = `${APP_NAME} — streaming chat backed by a LangGraph StateGraph`;
 const DESCRIPTION =
-  "Self-hostable chat surface for a real LangGraph agent. Streaming chat, dual-graph background work, cross-conversation memory, observability waterfall, and composable tools.";
+  "Self-hostable enterprise chat platform for LangGraph agents. Features 4-tier intent routing with System-One decision models, streaming chat, dual-graph background execution, Knowledge Base (Hybrid + GraphRAG), Agent Evaluation Studio, cross-conversation memory, and observability waterfalls.";
 const SITE_URL = process.env.SITE_URL ?? "https://ai.firetable.tech";
 const OG_IMAGE = `${SITE_URL}/opengraph-image`;
 
@@ -21,11 +21,22 @@ export const metadata: Metadata = {
   keywords: [
     "LangGraph",
     "LangGraph.js",
+    "System-One",
+    "decision model",
+    "clef-flash",
+    "intent routing",
     "self-hosted",
     "chat agent",
     "AI agent",
     "streaming chat",
     "observability",
+    "Knowledge Base",
+    "GraphRAG",
+    "Hybrid Search",
+    "Evaluation Studio",
+    "LLM-as-a-Judge",
+    "Generative Engine Optimization",
+    "GEO",
     "OpenAI",
   ],
   authors: [{ name: "FireTable" }],
@@ -84,7 +95,18 @@ const jsonLd = {
   image: `${SITE_URL}/logo.png`,
   logo: `${SITE_URL}/logo.png`,
   applicationCategory: "DeveloperApplication",
+  applicationSubCategory: "AI Agent Platform",
   operatingSystem: "Any",
+  featureList: [
+    "4-Tier Cascaded Intent Routing with System-One Decision Models (Clef-flash / Jev)",
+    "Streaming chat UI powered by assistant-ui and LangGraph StateGraph",
+    "Knowledge Base v3 with pgvector Hybrid Search & GraphRAG Entity Retrieval",
+    "Agent Evaluation Studio with offline benchmarks and LLM-as-a-Judge rubrics",
+    "Dual-graph background execution (chat turn + background memory summarization)",
+    "Cross-conversation persistent profile memory (RFC 6902 JSON patch updates)",
+    "End-to-end Observability waterfalls capturing LLM, tool, and chain spans",
+    "Per-LLM-call credit quotas with rolling-window rate limits",
+  ],
   offers: {
     "@type": "Offer",
     price: "0",

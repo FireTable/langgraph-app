@@ -16,8 +16,9 @@ export const RouterAgentState = new StateSchema({
   variantId: z.string().optional(),
   routerDecision: z.object({
     next: z.enum(["weatherAgent", "chatAgent", "cryptoAgent", "codeAgent", "kbAgent"]),
-    source: z.enum(["rule", "keyword", "llm"]).optional(),
+    source: z.enum(["rule", "keyword", "decision", "llm"]).optional(),
     matchedKey: z.string().optional(),
+    confidence: z.number().optional(),
   }),
 });
 

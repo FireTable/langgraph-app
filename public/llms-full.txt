@@ -67,7 +67,21 @@ All `/api/*` routes are wrapped with `withAuth` (from `lib/auth/with-auth.ts`) a
 
 ---
 
-## 3. Knowledge Base & Search Engine
+## 3. Tiered Intent Routing & System-One Decision Engine
+
+The router node (`routerAgentNode`) utilizes a 4-tier cascaded architecture designed to minimize classification latency, eliminate unnecessary token generation costs, and guarantee graceful fallback:
+
+1. **Tier 1 (Rule Short-Circuit)**: Checks for unprocessed file uploads (`hasUnprocessedFile`) $\rightarrow$ dispatches immediately to `kbAgent` (`source: "rule"`).
+2. **Tier 2 (Keyword/Regex Short-Circuit)**: Evaluates priority keyword rules (code blocks, crypto tickers, weather terms) $\rightarrow$ dispatches to target agent (`source: "keyword"`).
+3. **Tier 3 (System-One Decision Model)**: Calls non-autoregressive decision models (e.g. `@cf/cloudflare/clef-flash` or Jev-family) with a typed choice schema.
+   - **Provider Resolution Hierarchy**: Route A (DB `provider` table model with `kind: ["decision"]` priority) $\rightarrow$ Route B (generic environment variables `DECISION_MODEL_BASE_URL` & `DECISION_MODEL_API_KEY`) $\rightarrow$ Route C (fallback to chat model).
+   - **Performance**: Returns calibrated confidence and probabilities across candidates in ~200ms with **0 output tokens generated**.
+   - **Gate**: Requires `confidence >= 0.70` to dispatch (`source: "decision"`); otherwise drops into Tier 4.
+4. **Tier 4 (LLM Structured Output Fallback)**: Calls `getChatModel()` with `withStructuredOutput(RouteDecisionSchema)` to perform full reasoning-based classification (`source: "llm"`).
+
+---
+
+## 4. Knowledge Base & Search Engine
 
 The Knowledge Base uses a multi-stage retrieval architecture with seven source kinds (PDF, image, plain text, markdown, DOCX, XLSX, PPTX, plus pasted URLs fetched via Jina Reader):
 
@@ -83,7 +97,7 @@ The Knowledge Base uses a multi-stage retrieval architecture with seven source k
 
 ---
 
-## 4. Agent Evaluation & A/B Platform
+## 5. Agent Evaluation & A/B Platform
 
 The Evaluation Studio (`/admin/eval`) ships with the repo, not as a bolt-on. Eight tables:
 
@@ -120,7 +134,7 @@ The `EvalCallbackHandler` (`backend/eval/callback.ts`, singleton in `backend/cal
 
 ---
 
-## 5. Credit & Quota System
+## 6. Credit & Quota System
 
 - **Calculation**: Credits are computed per LLM call using model-specific input/output pricing (`inputPer1k`, `outputPer1k`).
 - **Enforcement**: Checked before LLM invocation (`checkCredit`). If window usage exceeds role limit, `CreditExceededError` halts execution gracefully and the proxy synthesizes a `show_credit_card` SSE stream.
@@ -128,7 +142,7 @@ The `EvalCallbackHandler` (`backend/eval/callback.ts`, singleton in `backend/cal
 
 ---
 
-## 6. Deployment Guide
+## 7. Deployment Guide
 
 ### Prerequisites
 - Node.js >= 22.x

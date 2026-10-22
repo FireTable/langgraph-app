@@ -140,6 +140,103 @@ export async function getEvalModelFromDB(opts: GetModelOpts = {}): Promise<BaseC
 }
 
 /**
+ * Decision = fast model used for intent routing and system-one classification.
+ * Filter on `kind.includes("decision")`. If no tuple has `decision` in its
+ * `kind` list, falls back to the chat pool.
+ */
+export async function getDecisionModelFromDB(opts: GetModelOpts = {}): Promise<BaseChatModel> {
+  try {
+    return (await getModelFromDB({ ...opts, kind: "decision" })) as BaseChatModel;
+  } catch (_err) {
+    return (await getModelFromDB({ ...opts, kind: "chat" })) as BaseChatModel;
+  }
+}
+
+export interface DecisionModelConfig {
+  source: "db" | "env";
+  providerId?: string;
+  baseUrl?: string;
+  modelName: string;
+  apiKey: string;
+  accountId?: string;
+}
+
+export async function getDecisionModelTuple(opts: GetModelOpts = {}): Promise<{
+  providerId: string;
+  baseUrl: string | undefined;
+  modelName: string;
+  apiKey: string;
+} | null> {
+  const cacheKey = `${kindPrefix("decision")}|${opts.providerId ?? "*"}:${opts.modelName ?? "*"}`;
+  let tuples = tupleCache.get(cacheKey);
+  if (!tuples) {
+    tuples = await collectTuples({ ...opts, kind: "decision" });
+    tupleCache.set(cacheKey, tuples);
+  }
+  if (!tuples || tuples.length === 0) {
+    return null;
+  }
+  const counter = nextTupleIndexByKey.get(cacheKey) ?? 0;
+  nextTupleIndexByKey.set(cacheKey, counter + 1);
+  const picked = tuples[counter % tuples.length];
+  return {
+    providerId: picked.providerId,
+    baseUrl: picked.baseUrl,
+    modelName: picked.modelName,
+    apiKey: decryptApiKey(picked.key),
+  };
+}
+
+/**
+ * Resolve runtime decision model configuration:
+ * 1. Route A: Check DB for any enabled model with kind: "decision"
+ * 2. Route B: Check generic environment variables (DECISION_MODEL_API_KEY)
+ * 3. Route C: Neither exists -> return null (caller falls back to Chat model)
+ */
+export async function getDecisionModelConfig(
+  opts: GetModelOpts = {},
+): Promise<DecisionModelConfig | null> {
+  try {
+    const tuple = await getDecisionModelTuple(opts);
+    if (tuple) {
+      const accountId =
+        tuple.baseUrl?.match(/\/v1\/([a-f0-9]{32})\//)?.[1] ??
+        tuple.baseUrl?.match(/\/accounts\/([a-f0-9]{32})\//)?.[1] ??
+        process.env.R2_ACCOUNT_ID;
+
+      return {
+        source: "db",
+        providerId: tuple.providerId,
+        baseUrl: tuple.baseUrl,
+        modelName: tuple.modelName,
+        apiKey: tuple.apiKey,
+        accountId,
+      };
+    }
+  } catch (_err) {
+    // DB error or unseeded
+  }
+
+  const envKey = process.env.DECISION_MODEL_API_KEY;
+  if (typeof envKey === "string" && envKey.trim().length > 0) {
+    const accountId =
+      process.env.DECISION_MODEL_BASE_URL?.match(/\/v1\/([a-f0-9]{32})\//)?.[1] ??
+      process.env.DECISION_MODEL_BASE_URL?.match(/\/accounts\/([a-f0-9]{32})\//)?.[1] ??
+      process.env.R2_ACCOUNT_ID;
+
+    return {
+      source: "env",
+      baseUrl: process.env.DECISION_MODEL_BASE_URL,
+      modelName: process.env.DECISION_MODEL_NAME ?? "@cf/cloudflare/clef-flash",
+      apiKey: envKey.trim(),
+      accountId,
+    };
+  }
+
+  return null;
+}
+
+/**
  * Embeddings return type narrows — `embedDocuments` / `embedQuery`,
  * not `.invoke`. Today every embed model is OpenAIEmbeddings (text-
  * embedding-3-small etc.); the wrapper instantiates the right class

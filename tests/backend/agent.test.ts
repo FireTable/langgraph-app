@@ -12,19 +12,25 @@ vi.mock("@/backend/model", () => {
     mockBindTools(...args);
     return { invoke: boundInvoke };
   };
-  return {
-    getChatModel: async () => ({
-      stream: (...args: unknown[]) => mockStream(...args),
-      invoke: boundInvoke,
-      bindTools: boundBind,
-      // The router node binds this at module load; tests dispatch by
-      // routing decision via mockInvokeStructured.
-      withStructuredOutput: () => ({
-        invoke: (...args: unknown[]) => mockInvokeStructured(...args),
-      }),
+  const modelStub = {
+    stream: (...args: unknown[]) => mockStream(...args),
+    invoke: boundInvoke,
+    bindTools: boundBind,
+    // The router node binds this at module load; tests dispatch by
+    // routing decision via mockInvokeStructured.
+    withStructuredOutput: () => ({
+      invoke: (...args: unknown[]) => mockInvokeStructured(...args),
     }),
   };
+  return {
+    getChatModel: async () => modelStub,
+    getDecisionModel: async () => modelStub,
+  };
 });
+
+vi.mock("@/lib/provider/cloudflare-clef", () => ({
+  runClefDecision: vi.fn().mockResolvedValue(null),
+}));
 
 import { HumanMessage, SystemMessage, AIMessage } from "@langchain/core/messages";
 import { graph } from "@/backend/agent";

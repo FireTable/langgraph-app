@@ -4,7 +4,15 @@ export type PublicProviderApiKey = { name: string };
 // re-declaration here lets the admin bundle ship without pulling in
 // drizzle schema types — and the kind union stays in lockstep with
 // lib/credit/zod.ts modelKindSchema.
-export type ModelKind = "chat" | "ocr" | "embed" | "extract" | "rerank" | "eval" | "pic";
+export type ModelKind =
+  | "chat"
+  | "ocr"
+  | "embed"
+  | "extract"
+  | "rerank"
+  | "eval"
+  | "pic"
+  | "decision";
 
 export type PublicModel = {
   name: string;
