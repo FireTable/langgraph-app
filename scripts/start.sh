@@ -104,6 +104,7 @@ start_grpc() {
 
 run_all() {
   echo "[start.sh] ROLE=all → next start + langgraph uvicorn"
+  ensure_license_bypass
   start_grpc
 
   uvicorn langgraph_api.server:app \
