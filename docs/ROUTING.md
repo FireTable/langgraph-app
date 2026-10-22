@@ -149,7 +149,6 @@ langgraph-app/
 ├── lib/
 │   ├── provider/
 │   │   ├── decision.ts               # Generic System-One / Jev / Clef decision client
-│   │   ├── cloudflare-clef.ts        # Compatibility re-export alias
 │   │   ├── model-registry.ts         # Multi-pool model registry (kind: ["decision"])
 │   │   └── schema.ts                 # Provider & ModelKind type definitions
 │   └── router/

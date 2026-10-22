@@ -1,10 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import {
-  runDecisionModel,
-  runClefDecision,
-  AGENT_CRITERIA,
-  DECISION_INSTRUCTIONS,
-} from "@/lib/provider/decision";
+import { runDecisionModel, AGENT_CRITERIA, DECISION_INSTRUCTIONS } from "@/lib/provider/decision";
 
 describe("runDecisionModel", () => {
   const originalFetch = globalThis.fetch;
@@ -131,33 +126,5 @@ describe("runDecisionModel", () => {
     );
     expect(init.headers["Authorization"]).toBe("Bearer cf-token-xyz");
     expect(result?.next).toBe("cryptoAgent");
-  });
-
-  it("backward-compatible runClefDecision alias behaves identically", async () => {
-    const mockFetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        success: true,
-        result: {
-          answers: {
-            route: {
-              choice: "codeAgent",
-              confidence: 0.88,
-            },
-          },
-          usage: { input_tokens: 40, output_tokens: 0 },
-        },
-      }),
-    });
-    globalThis.fetch = mockFetch;
-
-    const result = await runClefDecision("write python script", {
-      baseUrl:
-        "https://gateway.ai.cloudflare.com/v1/0123456789abcdef0123456789abcdef/default/compat/v1",
-      apiToken: "cf-token-xyz",
-    });
-
-    expect(result?.next).toBe("codeAgent");
-    expect(result?.confidence).toBe(0.88);
   });
 });

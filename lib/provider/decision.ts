@@ -10,9 +10,6 @@ export interface DecisionResult {
   };
 }
 
-// Backward-compatibility alias
-export type ClefDecisionResult = DecisionResult;
-
 export interface DecisionOptions {
   timeoutMs?: number;
   accountId?: string;
@@ -20,9 +17,6 @@ export interface DecisionOptions {
   baseUrl?: string;
   model?: string;
 }
-
-// Backward-compatibility alias
-export type ClefDecisionOptions = DecisionOptions;
 
 export const DEFAULT_DECISION_MODEL = "@cf/cloudflare/clef-flash";
 const DEFAULT_TIMEOUT_MS = 1500;
@@ -202,6 +196,3 @@ export async function runDecisionModel(
     clearTimeout(timer);
   }
 }
-
-// Backward-compatibility export
-export const runClefDecision = runDecisionModel;

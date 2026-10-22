@@ -30,7 +30,6 @@ vi.mock("@/backend/model", () => {
 
 vi.mock("@/lib/provider/decision", () => ({
   runDecisionModel: vi.fn().mockResolvedValue(null),
-  runClefDecision: vi.fn().mockResolvedValue(null),
 }));
 
 import { HumanMessage, SystemMessage, AIMessage } from "@langchain/core/messages";
