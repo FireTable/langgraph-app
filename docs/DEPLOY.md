@@ -421,6 +421,20 @@ GOOGLE_CLIENT_SECRET=...
 Restart the app. Better Auth reads these at startup. Provider setup
 walkthroughs are in [`docs/AUTH.md`](AUTH.md).
 
+### FireTable ID (Logto, optional)
+
+To route sign-in through the central Logto IdP at `auth.firetable.tech`, add:
+
+```bash
+LOGTO_ENDPOINT=https://auth.firetable.tech
+LOGTO_APP_ID=...
+LOGTO_APP_SECRET=...
+```
+
+The Logto application must list `${BETTER_AUTH_URL}/api/auth/oauth2/callback/logto`
+as a redirect URI. Remove the three variables and restart to fall back to the
+direct GitHub / Google buttons. Details in [`docs/AUTH.md`](AUTH.md#firetable-id-logto).
+
 ## WalletConnect project id
 
 The crypto sub-agent's wallet UI uses WalletConnect / Reown. The project id

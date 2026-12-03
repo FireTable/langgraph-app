@@ -1,8 +1,10 @@
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
+import { buildLogtoOAuthConfig, getLogtoConfig, LOGTO_PROVIDER_ID } from "@/lib/auth/logto";
 import * as authSchema from "@/lib/auth/schema";
 import { sendVerificationEmail } from "@/lib/email/send-verification";
 
@@ -10,6 +12,8 @@ const secret = process.env.BETTER_AUTH_SECRET;
 if (!secret) throw new Error("BETTER_AUTH_SECRET is required");
 
 const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
+
+const logto = getLogtoConfig();
 
 // ponytail: instantiating fresh on every HMR pass keeps config edits
 // (freshAge, plugins, etc.) live without a server restart. The slot type
@@ -156,7 +160,22 @@ export const auth =
       },
     },
     trustedOrigins: [baseURL],
+    // Logto (FireTable ID) is the central IdP when configured; Better Auth stays
+    // the local session layer. Unset LOGTO_* → nothing below is registered.
+    // Trusting `logto` links an existing local account by email on first Logto
+    // sign-in (Logto verifies emails itself); requireLocalEmailVerified keeps
+    // its default `true`, so an unverified local squatter can't absorb it.
+    ...(logto
+      ? {
+          plugins: [genericOAuth({ config: [buildLogtoOAuthConfig(logto)] })],
+          account: {
+            accountLinking: { enabled: true, trustedProviders: [LOGTO_PROVIDER_ID] },
+          },
+        }
+      : {}),
   });
+
+export const logtoEnabled = logto !== null;
 
 if (process.env.NODE_ENV !== "production") globalThis.__auth = auth;
 

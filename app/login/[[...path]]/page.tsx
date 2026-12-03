@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Auth } from "@/components/auth/auth";
 import { authClient } from "@/lib/auth/client";
+import { sanitizeReturnTo } from "@/lib/auth/return-to";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -11,7 +12,9 @@ export default function LoginPage() {
   const { data: session } = authClient.useSession();
 
   useEffect(() => {
-    if (session) router.replace("/chat");
+    if (session) {
+      router.replace(sanitizeReturnTo(new URLSearchParams(window.location.search).get("returnTo")));
+    }
   }, [session, router]);
 
   const segment = params.path?.[0];

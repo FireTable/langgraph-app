@@ -14,6 +14,8 @@ declare global {
       R2_ALLOWED_CONTENT_TYPES?: string;
       ATTACHMENTS_ENABLED?: string;
       USER_ROLE_NAME?: string;
+      /** "true" when LOGTO_ENDPOINT / LOGTO_APP_ID / LOGTO_APP_SECRET are all set. */
+      LOGTO_ENABLED?: string;
     };
   }
 }

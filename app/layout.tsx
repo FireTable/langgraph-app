@@ -8,6 +8,7 @@ import { Web3Providers } from "@/app/web3-providers";
 import { APP_NAME } from "@/lib/constants";
 import { getSessionFromHeaders } from "@/lib/auth/queries";
 import { getUserWithRole } from "@/lib/auth/role-queries";
+import { getLogtoConfig } from "@/lib/auth/logto";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -57,6 +58,7 @@ export default async function RootLayout({
             R2_ALLOWED_CONTENT_TYPES: process.env.R2_ALLOWED_CONTENT_TYPES,
             ATTACHMENTS_ENABLED: process.env.ATTACHMENTS_ENABLED,
             USER_ROLE_NAME: userRoleName ?? undefined,
+            LOGTO_ENABLED: getLogtoConfig() ? "true" : undefined,
           })};`}
         </Script>
         <AuthShell>
