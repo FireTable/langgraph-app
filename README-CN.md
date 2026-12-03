@@ -258,6 +258,7 @@ tests/                        Vitest 测试目录 (NODE_ENV=test)
 | `DATABASE_URL`           | Drizzle ORM                | 是                                                                            |
 | `DATABASE_URL_TEST`      | Vitest                     | 是                                                                            |
 | `BETTER_AUTH_SECRET`     | 身份认证 Cookie 加密       | 是（详见 [docs/AUTH.md](docs/AUTH.md)）                                       |
+| `LOGTO_*`                | FireTable ID 统一登录      | 可选（同时配置 `LOGTO_ENDPOINT` / `LOGTO_APP_ID` / `LOGTO_APP_SECRET` 启用）  |
 | `LLM_KEY_ENCRYPTION_KEY` | API Key 加密 (AES-256-GCM) | 是（32 字节 Hex 字符串，由 `openssl rand -hex 32` 生成）                      |
 | `INITIAL_ADMIN_EMAIL`    | 引导管理员邮箱             | 可选（匹配该邮箱的首位注册用户将自动赋予 admin 角色）                         |
 | `RESEND_API_KEY`         | 邮件发送服务               | 是                                                                            |

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import postgres from "postgres";
 
 import { KEK_LENGTH_BYTES } from "@/lib/auth/encryption";
+import { ensureLangGraphOpsTables, migrateLegacyCheckpointsToText } from "@/lib/langgraph/migrate";
 
 // Use Next.js's own env loader. With NODE_ENV=test, .env.test / .env.test.local
 // are read (and .env.local is intentionally skipped).
@@ -128,8 +129,11 @@ export default async function setup() {
     // create the tables itself.
     console.log("  → PostgresStore.setup()");
     await PostgresStore.fromConnString(testUrl).setup();
+    await migrateLegacyCheckpointsToText(sql);
     console.log("  → PostgresSaver.setup()");
     await PostgresSaver.fromConnString(testUrl).setup();
+    console.log("  → ensureLangGraphOpsTables()");
+    await ensureLangGraphOpsTables(sql);
   } finally {
     await sql.end({ timeout: 5 });
   }

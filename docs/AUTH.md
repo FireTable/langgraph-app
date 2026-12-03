@@ -70,9 +70,9 @@ Better Auth stays the local session layer: Logto is registered through Better Au
 
 ### UX flow
 
-The sign-in / sign-up views replace the provider buttons with **Continue with GitHub**, **Continue with Google** (sent to Logto with `direct_sign_in=social:github|google`, skipping Logto's picker) and **Continue with FireTable ID** (Logto's email sign-in; on the sign-up view it opens Logto's register screen via `first_screen=register`). The local email form below stays as a legacy fallback.
+When Logto is enabled, the sign-in / sign-up views hide the local email/password form, separator, and individual OAuth buttons, rendering a single primary **Continue with FireTable** button (opening Logto's hosted sign-in/register screen, which already presents Google, GitHub, Email, and Passkey together). When Logto is unset, the pre-Logto direct GitHub/Google + local email/password form renders unchanged.
 
-1. Click opens a centred 460×640 popup at `/auth/logto/start?entry=…&intent=…&returnTo=…`, which calls `POST /api/auth/sign-in/oauth2` from inside the popup (so state + session cookies are first-party) and redirects to Logto.
+1. Click opens a centred 460×640 popup at `/auth/logto/start?entry=email&intent=…&returnTo=…`, which calls `POST /api/auth/sign-in/oauth2` from inside the popup (so state + session cookies are first-party) and redirects to Logto.
 2. Logto → `/api/auth/oauth2/callback/logto` → Better Auth sets the session → 302 to `/auth/logto/complete?returnTo=…`.
 3. The completion page posts `{ type: "signed-in", returnTo }` (or `{ type: "error", error }`) on `new BroadcastChannel("firetable-auth")` and calls `window.close()`. BroadcastChannel is used instead of `window.opener` because Logto's COOP headers can sever the opener.
 4. The opener refetches the session (nanostore signal + React Query invalidation) and client-navigates to `returnTo` — no full reload.

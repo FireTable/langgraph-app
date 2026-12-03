@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
+import { isLogtoEnabledClient } from "@/lib/auth/logto-client";
 import { cn } from "@/lib/utils";
 import { AdditionalField } from "./additional-field";
 import { ProviderButtons, type SocialLayout } from "./provider-buttons";
@@ -152,7 +153,9 @@ export function SignUp({ className, socialLayout, socialPosition = "bottom" }: S
     });
   };
 
-  const showSeparator = emailAndPassword?.enabled && socialProviders && socialProviders.length > 0;
+  const logtoEnabled = isLogtoEnabledClient();
+  const showEmailForm = Boolean(emailAndPassword?.enabled) && !logtoEnabled;
+  const showSeparator = showEmailForm && socialProviders && socialProviders.length > 0;
 
   return (
     <Card className={cn("w-full max-w-sm", className)}>
@@ -176,7 +179,7 @@ export function SignUp({ className, socialLayout, socialPosition = "bottom" }: S
             </>
           )}
 
-          {emailAndPassword?.enabled && (
+          {showEmailForm && (
             <form onSubmit={handleSubmit}>
               <FieldGroup>
                 {emailAndPassword.name !== false && (
@@ -443,7 +446,7 @@ export function SignUp({ className, socialLayout, socialPosition = "bottom" }: S
           )}
         </div>
 
-        {emailAndPassword?.enabled && (
+        {showEmailForm && (
           <div className="flex flex-col gap-3 items-center w-full mt-4">
             <FieldDescription className="text-center">
               {localization.auth.alreadyHaveAnAccount}{" "}

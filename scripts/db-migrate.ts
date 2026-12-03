@@ -1,6 +1,6 @@
 /**
  * Consolidated DB migrations: Drizzle + langgraph PostgresStore +
- * langgraph PostgresSaver + langgraph-api 0.10.x migration 29 workaround.
+ * legacy checkpoint schema upgrade + langgraph PostgresSaver + LangGraph Ops tables.
  * Runs in order. Idempotent — safe to re-run on every deploy.
  *
  * Usage:
@@ -16,26 +16,15 @@
  *                   `backend/store.ts`, or `backend/checkpointer.ts`.
  *                   (For container-driven deploys, scripts/start.sh runs
  *                   this on every container start; see DEPLOY.md.)
- *
- * Why a single command:
- *   - Three migrations, one canonical sequence. No "did I run the store one
- *     after drizzle?" confusion.
- *   - Module-load setup() in the app races under `next build`'s parallel
- *     page-data workers — moving it to an explicit pre-step eliminates the
- *     race entirely.
- *
- * Why postgres-js and not the psql CLI: the prod image
- * (`langchain/langgraphjs-api:22`) ships without a postgres-client binary,
- * and adding one in the Dockerfile is pure waste — `postgres` is already a
- * direct dependency.
  */
 import { readFileSync, readdirSync } from "node:fs";
-import * as nodeFs from "node:fs";
 import { join } from "node:path";
 
 import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 import { PostgresStore } from "@langchain/langgraph-checkpoint-postgres/store";
 import postgres from "postgres";
+
+import { ensureLangGraphOpsTables, migrateLegacyCheckpointsToText } from "@/lib/langgraph/migrate";
 
 // @next/env is CJS — default import keeps ESM happy.
 import nextEnv from "@next/env";
@@ -143,21 +132,6 @@ async function interpolateEnv(content: string): Promise<string> {
     });
 }
 
-// langgraph-api 0.10.x hardcodes column `prefix` in migration 29's
-// CREATE INDEX, but the actual PostgresStore schema (created by
-// PostgresStore.setup() below) uses `namespace_path`. Without this shim,
-// the Python runtime crashes at uvicorn startup on first deploy against
-// a fresh DB. Drop this step + DELETE FROM store_migrations WHERE v = 29
-// once a langgraph-api release patches migration 29.
-const WORKAROUND_29 = [
-  "ALTER TABLE store ADD COLUMN IF NOT EXISTS prefix text",
-  "UPDATE store SET prefix = namespace_path WHERE prefix IS NULL",
-  // CONCURRENTLY can't run inside a transaction; postgres-js sends each
-  // statement in autocommit so this is fine.
-  "CREATE INDEX CONCURRENTLY IF NOT EXISTS store_prefix_idx ON store USING btree (prefix text_pattern_ops)",
-  "INSERT INTO store_migrations (v) VALUES (29) ON CONFLICT DO NOTHING",
-];
-
 async function main() {
   // Single connection — sequential statements, no pool needed for migrations.
   const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
@@ -186,36 +160,22 @@ async function main() {
       await PostgresStore.fromConnString(databaseUrl).setup();
     });
 
-    // 3. langgraph PostgresSaver (Node-side checkpointer tables) — Docker-only skip.
-    //    langgraph-api 0.10.x's migration 5 declares an FK
-    //    `checkpoints.thread_id REFERENCES thread(thread_id uuid)`, but
-    //    PostgresSaver.setup() creates checkpoints.thread_id as TEXT → FK
-    //    fails with DatatypeMismatch and the runtime crashes on first boot
-    //    against a fresh DB. So when running inside a Docker container (where
-    //    langgraph-api owns the schema), skip this step. Local Node dev
-    //    (langgraphjs dev) uses InMemorySaver and never reads Postgres
-    //    `checkpoints`; tests/setup.ts runs PostgresSaver.setup()
-    //    independently because CI has no langgraph-api.
-    if (nodeFs.existsSync("/.dockerenv")) {
-      process.stdout.write(
-        "→ PostgresSaver.setup() ... skipped (running in Docker; langgraph-api owns the schema)\n",
-      );
-    } else {
-      await step("PostgresSaver.setup()", async () => {
-        await PostgresSaver.fromConnString(databaseUrl).setup();
-      });
-    }
-
-    // 4. langgraph-api 0.10.x migration 29 workaround. Runs after step 2
-    //    so the `store` table exists; the index column + migration marker
-    //    are idempotent so re-runs are safe.
-    await step("langgraph-api 0.10.x migration 29 workaround", async () => {
-      for (const stmt of WORKAROUND_29) {
-        await sql.unsafe(stmt);
-      }
+    // 3. Upgrade legacy Python-runtime uuid checkpoint columns to text (no-op on fresh DBs).
+    await step("legacy checkpoints uuid -> text compatibility", async () => {
+      await migrateLegacyCheckpointsToText(sql);
     });
 
-    // 5. Seed initial system prompts & default eval rubric once tables are ready.
+    // 4. langgraph PostgresSaver (Node-side checkpointer tables).
+    await step("PostgresSaver.setup()", async () => {
+      await PostgresSaver.fromConnString(databaseUrl).setup();
+    });
+
+    // 5. Open-source LangGraph Ops tables (assistant, assistant_versions, thread, run).
+    await step("LangGraph Ops tables", async () => {
+      await ensureLangGraphOpsTables(sql);
+    });
+
+    // 6. Seed initial system prompts & default eval rubric once tables are ready.
     await step("seed initial system prompts & rubric", async () => {
       const { seedInitialPrompts } = await import("@/lib/eval/queries");
       await seedInitialPrompts();

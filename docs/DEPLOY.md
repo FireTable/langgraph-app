@@ -27,12 +27,10 @@ Ports the stack exposes:
   reverse-proxies to the app. Open these on the firewall.
 - `3000` — Next.js. Bound to `127.0.0.1` only; Caddy reaches it on the
   docker network. Don't open on the firewall.
-- `2024` — LangGraph API. Bound to `127.0.0.1` only; the Next.js
+- `2024` — LangGraph API (open-source Node 22 `@langchain/langgraph-api` server). Bound to `127.0.0.1` only; the Next.js
   catch-all proxy talks to it on the docker network. Don't open on
   the firewall.
 - `5432` — Postgres. Bound to `127.0.0.1` only, for backups / debugging.
-- `6379` — Redis. Not exposed at all (only the `app` service talks to it,
-  on the docker network — required by the langgraph-api runtime).
 
 ## Pick an image tag
 
@@ -183,20 +181,13 @@ services:
     environment:
       ROLE: all
       NODE_ENV: production
-      # App + LangGraph share the same DB; pass both env vars so each
-      # process picks up its preferred key (DATABASE_URL for the Next.js
-      # auth/checkpointer modules, POSTGRES_URI for langgraph-api).
+      # App + LangGraph share the same DB.
       DATABASE_URL: postgresql://::5432/
-      POSTGRES_URI: postgresql://::5432/
-      REDIS_URI: redis://redis:6379
       LANGGRAPH_API_URL: http://localhost:2024
-      LANGGRAPH_RUNTIME_EDITION: postgres
       PORT: "2024"
       LANGGRAPH_SERVER_HOST: 0.0.0.0
     depends_on:
       postgres:
-        condition: service_healthy
-      redis:
         condition: service_healthy
 
   # Reverse proxy + automatic TLS via Let's Encrypt. The only public surface.
@@ -249,9 +240,10 @@ up -d` — the first start applies all three migration sources in order:
 1. **Drizzle** (Better Auth tables + `observability_spans`) — SQL files in
    `db/migrations/*.sql`.
 2. **langgraph PostgresStore** (memory doc tables) — via `scripts/db-migrate.ts`.
-3. **langgraph PostgresSaver** (checkpointer tables) — same script; the
-   langgraph-api Python runtime also runs these at uvicorn startup, so
-   it's idempotent against the Python run.
+3. **langgraph PostgresSaver** (checkpointer tables) — same script, including
+   an idempotent legacy `uuid -> text` column upgrade for historical checkpoints.
+4. **LangGraph Ops tables** (`assistant`, `assistant_versions`, `thread`, `run`)
+   — same script, used by `backend/ops-postgres.ts`.
 
 Subsequent `docker compose restart app` runs are safe to skip — all three
 sources are idempotent and bail on existing objects.
@@ -326,7 +318,7 @@ curl -fsS http://localhost:2024/ok
 
 Open `http://<host>:3000` in a browser. You should land on the chat UI.
 Sign up, then ask the agent something — a successful reply confirms the
-full stack (Next.js + LangGraph + Postgres + Redis + OpenAI) is wired up.
+full stack (Next.js + LangGraph + Postgres + OpenAI) is wired up.
 
 Check observability data is flowing (per-turn spans land in
 `observability_spans`):
@@ -346,9 +338,8 @@ docker compose pull app
 docker compose up -d
 ```
 
-Watch the logs to confirm clean startup. Postgres + Redis volumes are
-preserved across app restarts; the `postgres-data` named volume is the
-only stateful piece — back it up.
+Watch the logs to confirm clean startup. The `postgres-data` named volume is
+the only stateful piece — back it up.
 
 To roll back to the previous tag, edit `.env` and set `IMAGE=...:previous-tag`,
 then `docker compose pull app && docker compose up -d`.

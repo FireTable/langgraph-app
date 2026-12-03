@@ -1,7 +1,6 @@
 "use client";
 
-import { getProviderName } from "@better-auth-ui/core";
-import { providerIcons, useAuth } from "@better-auth-ui/react";
+import { useAuth } from "@better-auth-ui/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -23,7 +22,23 @@ import { sanitizeReturnTo } from "@/lib/auth/return-to";
 
 type Intent = "signIn" | "signUp";
 
-const SOCIAL_ENTRIES = ["github", "google"] as const;
+function FireTableMark() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      className="size-4 shrink-0"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 2L4 7v10l8 5 8-5V7l-8-5z" />
+      <path d="M9 12h6M9 8.5h6M9 15.5h3.5" />
+    </svg>
+  );
+}
 
 function currentReturnTo(fallback: string): string {
   return sanitizeReturnTo(new URLSearchParams(window.location.search).get("returnTo"), fallback);
@@ -119,30 +134,15 @@ export function LogtoButtons({ intent = "signIn" }: { intent?: Intent }) {
 
   return (
     <div className="flex flex-col gap-3">
-      {SOCIAL_ENTRIES.map((provider) => {
-        const Icon = providerIcons[provider];
-        return (
-          <Button
-            key={provider}
-            type="button"
-            variant="outline"
-            disabled={pending !== null}
-            onClick={() => start(provider)}
-            aria-label={getProviderName(provider)}
-          >
-            {pending === provider ? <Spinner /> : <Icon />}
-            {continueWith(getProviderName(provider))}
-          </Button>
-        );
-      })}
       <Button
         type="button"
-        variant="outline"
+        variant="default"
+        className="w-full"
         disabled={pending !== null}
         onClick={() => start("email")}
       >
-        {pending === "email" ? <Spinner /> : null}
-        {continueWith("FireTable ID")}
+        {pending === "email" ? <Spinner /> : <FireTableMark />}
+        {continueWith("FireTable")}
       </Button>
     </div>
   );

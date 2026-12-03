@@ -73,13 +73,7 @@ services:
     environment:
       ROLE: all
       NODE_ENV: production
-      # App + LangGraph share the same DB; pass both env vars so each
-      # process picks up its preferred key (DATABASE_URL for the Next.js
-      # auth/checkpointer modules, POSTGRES_URI for langgraph-api).
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-langgraph_app}
-      POSTGRES_URI: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-langgraph_app}
-      REDIS_URI: redis://redis:6379
-      LANGGRAPH_RUNTIME_EDITION: postgres
       PORT: "2024"
       LANGGRAPH_SERVER_HOST: 0.0.0.0
     ports:
@@ -87,8 +81,6 @@ services:
       - "2024:2024"
     depends_on:
       postgres:
-        condition: service_healthy
-      redis:
         condition: service_healthy
 
   # ponytail: VPS-only sidecar cron. `profiles: [backup]` keeps it out of

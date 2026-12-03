@@ -1,0 +1,215 @@
+diff --git a/dist/api/store.mjs b/dist/api/store.mjs
+index ead77b661b5cf888099d591e1fb0386ceb6ae13c..321258f73f9ca1c8b27262eca895cec266109dee 100644
+--- a/dist/api/store.mjs
++++ b/dist/api/store.mjs
+@@ -2,7 +2,7 @@ import { Hono } from "hono";
+ import { zValidator } from "@hono/zod-validator";
+ import * as schemas from "../schemas.mjs";
+ import { HTTPException } from "hono/http-exception";
+-import { store as storageStore } from "../storage/store.mjs";
++import { getActiveStore } from "../storage/store.mjs";
+ import { handleAuthEvent } from "../auth/index.mjs";
+ const api = new Hono();
+ const validateNamespace = (namespace) => {
+@@ -43,7 +43,7 @@ api.post("/store/namespaces", zValidator("json", schemas.StoreListNamespaces), a
+         offset: payload.offset,
+     });
+     return c.json({
+-        namespaces: await storageStore.listNamespaces({
++        namespaces: await getActiveStore().listNamespaces({
+             limit: payload.limit ?? 100,
+             offset: payload.offset ?? 0,
+             prefix: payload.prefix,
+@@ -64,7 +64,7 @@ api.post("/store/items/search", zValidator("json", schemas.StoreSearchItems), as
+         offset: payload.offset,
+         query: payload.query,
+     });
+-    const items = await storageStore.search(payload.namespace_prefix, {
++    const items = await getActiveStore().search(payload.namespace_prefix, {
+         filter: payload.filter,
+         limit: payload.limit ?? 10,
+         offset: payload.offset ?? 0,
+@@ -82,7 +82,7 @@ api.put("/store/items", zValidator("json", schemas.StorePutItem), async (c) => {
+         key: payload.key,
+         value: payload.value,
+     });
+-    await storageStore.put(payload.namespace, payload.key, payload.value);
++    await getActiveStore().put(payload.namespace, payload.key, payload.value);
+     return c.body(null, 204);
+ });
+ api.delete("/store/items", zValidator("json", schemas.StoreDeleteItem), async (c) => {
+@@ -94,7 +94,7 @@ api.delete("/store/items", zValidator("json", schemas.StoreDeleteItem), async (c
+         namespace: payload.namespace,
+         key: payload.key,
+     });
+-    await storageStore.delete(payload.namespace ?? [], payload.key);
++    await getActiveStore().delete(payload.namespace ?? [], payload.key);
+     return c.body(null, 204);
+ });
+ api.get("/store/items", zValidator("query", schemas.StoreGetItem), async (c) => {
+@@ -106,6 +106,6 @@ api.get("/store/items", zValidator("query", schemas.StoreGetItem), async (c) =>
+     });
+     const key = payload.key;
+     const namespace = payload.namespace;
+-    return c.json(mapItemsToApi(await storageStore.get(namespace, key)));
++    return c.json(mapItemsToApi(await getActiveStore().get(namespace, key)));
+ });
+ export default api;
+diff --git a/dist/graph/load.mjs b/dist/graph/load.mjs
+index 84dce8be5d5e2cae5293adcaec753b5071fa3f51..046bf48d0cd34d2cb5432ccf3ecaee56fda7aa4b 100644
+--- a/dist/graph/load.mjs
++++ b/dist/graph/load.mjs
+@@ -3,8 +3,8 @@ import * as uuid from "@langchain/core/utils/uuid";
+ import { HTTPException } from "hono/http-exception";
+ import { resolveGraph } from "./load.utils.mjs";
+ import { getStaticGraphSchema } from "./parser/index.mjs";
+-import { checkpointer } from "../storage/checkpoint.mjs";
+-import { store } from "../storage/store.mjs";
++import { getActiveCheckpointer } from "../storage/checkpoint.mjs";
++import { getActiveStore } from "../storage/store.mjs";
+ import { logger } from "../logging.mjs";
+ export const GRAPHS = {};
+ export const GRAPH_SPEC = {};
+@@ -51,9 +51,9 @@ export async function getGraph(graphId, config, options) {
+         compiled.checkpointer = options?.checkpointer ?? undefined;
+     }
+     else {
+-        compiled.checkpointer = checkpointer;
++        compiled.checkpointer = getActiveCheckpointer();
+     }
+-    compiled.store = options?.store ?? store;
++    compiled.store = options?.store ?? getActiveStore();
+     return compiled;
+ }
+ export function assertGraphExists(graphId) {
+diff --git a/dist/server.d.mts b/dist/server.d.mts
+index e7777a72829b2585893f4cc05a2145c7a6c043a9..217d057ecbe7a7217c5292bd0755489b65f255da 100644
+--- a/dist/server.d.mts
++++ b/dist/server.d.mts
+@@ -1,3 +1,4 @@
++import type { BaseCheckpointSaver, BaseStore } from "@langchain/langgraph-checkpoint";
+ import type { Ops } from "./storage/types.mjs";
+ import { z } from "zod/v3";
+ export declare const StartServerSchema: z.ZodObject<{
+@@ -170,6 +171,8 @@ export declare const StartServerSchema: z.ZodObject<{
+ export type StartServerOptions = z.infer<typeof StartServerSchema>;
+ export declare function startServer(options: StartServerOptions, storage?: {
+     ops?: Ops;
++    checkpointer?: BaseCheckpointSaver;
++    store?: BaseStore;
+ }): Promise<{
+     host: string;
+     cleanup: () => Promise<void>;
+diff --git a/dist/server.mjs b/dist/server.mjs
+index a6f521dd8fe3bb319eb49d9c4462f5a63a024a07..0342bb1f2d8ceaa93f187eeeeb7056b65dd96978 100644
+--- a/dist/server.mjs
++++ b/dist/server.mjs
+@@ -13,9 +13,9 @@ import { zValidator } from "@hono/zod-validator";
+ import { z } from "zod/v3";
+ import { queue } from "./queue.mjs";
+ import { logger, requestLogger, registerRuntimeLogFormatter, registerSdkLogger, } from "./logging.mjs";
+-import { checkpointer } from "./storage/checkpoint.mjs";
++import { checkpointer, setActiveCheckpointer } from "./storage/checkpoint.mjs";
+ import { FileSystemOps } from "./storage/ops.mjs";
+-import { store as graphStore } from "./storage/store.mjs";
++import { store as graphStore, setActiveStore } from "./storage/store.mjs";
+ import { auth } from "./auth/custom.mjs";
+ import { registerAuth } from "./auth/index.mjs";
+ import { registerHttp } from "./http/custom.mjs";
+@@ -73,10 +73,19 @@ export async function startServer(options, storage) {
+         ])));
+     }
+     logger.info(`Initializing storage...`);
+-    const initCalls = [
+-        checkpointer.initialize(options.cwd),
+-        graphStore.initialize(options.cwd),
+-    ];
++    const initCalls = [];
++    if (storage?.checkpointer != null) {
++        setActiveCheckpointer(storage.checkpointer);
++    }
++    else {
++        initCalls.push(checkpointer.initialize(options.cwd));
++    }
++    if (storage?.store != null) {
++        setActiveStore(storage.store);
++    }
++    else {
++        initCalls.push(graphStore.initialize(options.cwd));
++    }
+     let ops = storage?.ops;
+     if (ops == null) {
+         const opsConn = new FileSystemPersistence(".langgraphjs_ops.json", () => ({
+diff --git a/dist/storage/checkpoint.d.mts b/dist/storage/checkpoint.d.mts
+index 963bad6bf590f97027cc8f6f602519cd70ec58f3..59919a883d3b6e5e23fdefda9097f351dc7e20e3 100644
+--- a/dist/storage/checkpoint.d.mts
++++ b/dist/storage/checkpoint.d.mts
+@@ -15,5 +15,8 @@ declare class InMemorySaver extends MemorySaver {
+     copy(threadId: string, newThreadId: string): Promise<void>;
+     toJSON(): string;
+ }
++import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
+ export declare const checkpointer: InMemorySaver;
++export declare function getActiveCheckpointer(): BaseCheckpointSaver;
++export declare function setActiveCheckpointer(next: BaseCheckpointSaver): void;
+ export {};
+diff --git a/dist/storage/checkpoint.mjs b/dist/storage/checkpoint.mjs
+index 23852170ddaf891e4bf75257431bd5a448afb220..5820767a3f30757e5120e1197c27ac0827f41a80 100644
+--- a/dist/storage/checkpoint.mjs
++++ b/dist/storage/checkpoint.mjs
+@@ -125,3 +125,10 @@ class InMemorySaver extends MemorySaver {
+     }
+ }
+ export const checkpointer = new InMemorySaver();
++let activeCheckpointer = checkpointer;
++export function getActiveCheckpointer() {
++    return activeCheckpointer;
++}
++export function setActiveCheckpointer(next) {
++    activeCheckpointer = next;
++}
+diff --git a/dist/storage/store.d.mts b/dist/storage/store.d.mts
+index 9ad01b0591f33db906a51e7f4f84e87e3468bd7f..9772602c5cf92f5654b9bedb24a20d2209e18faa 100644
+--- a/dist/storage/store.d.mts
++++ b/dist/storage/store.d.mts
+@@ -13,5 +13,8 @@ declare class InMemoryStore extends BaseMemoryStore {
+     listNamespaces(...args: Parameters<BaseMemoryStore["listNamespaces"]>): ReturnType<BaseMemoryStore["listNamespaces"]>;
+     toJSON(): string;
+ }
++import type { BaseStore } from "@langchain/langgraph-checkpoint";
+ export declare const store: InMemoryStore;
++export declare function getActiveStore(): BaseStore;
++export declare function setActiveStore(next: BaseStore): void;
+ export {};
+diff --git a/dist/storage/store.mjs b/dist/storage/store.mjs
+index d033c4b053dc8fe75ca6ee49b7ce56e2f20394d3..91fee52d62c1a4604eb4f79b4c439e5a54856220 100644
+--- a/dist/storage/store.mjs
++++ b/dist/storage/store.mjs
+@@ -39,3 +39,10 @@ class InMemoryStore extends BaseMemoryStore {
+     }
+ }
+ export const store = new InMemoryStore();
++let activeStore = store;
++export function getActiveStore() {
++    return activeStore;
++}
++export function setActiveStore(next) {
++    activeStore = next;
++}
+diff --git a/dist/storage/types.d.mts b/dist/storage/types.d.mts
+index c14fe4f7b16ddf190982fb943b24d8bdbd488a10..68a8f16690de6c49bf30d5896ed7e27c5f62bf40 100644
+--- a/dist/storage/types.d.mts
++++ b/dist/storage/types.d.mts
+@@ -308,3 +308,5 @@ export interface Ops {
+         store?: boolean;
+     }): Promise<void>;
+ }
++
++export { HTTPException } from "hono/http-exception";
+diff --git a/dist/storage/types.mjs b/dist/storage/types.mjs
+index cb0ff5c3b541f646105198ee23ac0fc3d805023e..6c20a796b79a2febf090b970812773e8e7ff8ee9 100644
+--- a/dist/storage/types.mjs
++++ b/dist/storage/types.mjs
+@@ -1 +1 @@
+-export {};
++export { HTTPException } from "hono/http-exception";

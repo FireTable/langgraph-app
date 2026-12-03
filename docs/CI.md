@@ -32,42 +32,28 @@ docker run -e ROLE=backend  -p 2024:2024 langgraph-app
 Code-level separation lives in `scripts/start.sh` — each role is a
 discrete function, easy to read and audit.
 
-The base image is `langchain/langgraphjs-api:22` — the official LangGraph
-prod runtime (Python uvicorn + Go core). It runs the compiled graphs
-with `LANGGRAPH_RUNTIME_EDITION=postgres`, which honors
-`backend/checkpointer.ts`'s `PostgresSaver`. Thread state persists
-across container restarts.
+The base image is `node:22-bookworm-slim` — pure open-source MIT Node.js 22
+running Next.js (`:3000`) and `@langchain/langgraph-api` (`backend/server.ts`,
+`:2024`) backed by `PostgresSaver`, `PostgresStore`, and `backend/ops-postgres.ts`.
+No proprietary runtime or `LANGSMITH_API_KEY` license key is required.
+Thread state, checkpoints, assistants, and runs persist in Postgres across
+container restarts.
 
-Two runtime requirements the base image enforces:
+Runtime notes:
 
-- **Redis on `$REDIS_URI`** — required at startup (`FF_USE_REDIS_QUEUE=false`
-  doesn't bypass the connection check). The compose stack includes a
-  `redis:7-alpine` service.
-- **DB migrations** — three sources share the same DB:
-  Drizzle SQL files (`db/migrations/*.sql`), langgraph
-  `PostgresStore.setup()`, langgraph `PostgresSaver.setup()`. All
-  three are idempotent. The prod container runs `pnpm db:migrate`
-  automatically inside `scripts/start.sh` before forking Next.js +
-  langgraph-api, so a fresh deploy doesn't need a manual migration
-  step (see [docs/DEPLOY.md](DEPLOY.md#first-time-postgres-setup)).
+- **DB migrations** — Drizzle SQL files (`db/migrations/*.sql`),
+  `PostgresStore.setup()`, legacy `uuid -> text` checkpoint upgrade,
+  `PostgresSaver.setup()`, and the LangGraph Ops tables (`assistant`,
+  `assistant_versions`, `thread`, `run`). All steps are idempotent. The prod
+  container runs `pnpm db:migrate` automatically inside `scripts/start.sh`
+  before starting Next.js + `backend/server.ts`, so a fresh deploy doesn't need
+  a manual migration step (see [docs/DEPLOY.md](DEPLOY.md#first-time-postgres-setup)).
   Don't move `setup()` calls back into app module-load — under `next
 build`'s N parallel page-data workers, `CREATE TABLE IF NOT EXISTS`
   races on `pg_type_typname_nsp_index` and breaks CI deterministically.
   The CI build + test jobs run `pnpm db:migrate` as an explicit step
   before `next build` / `vitest` because those commands bypass
   `start.sh`.
-- langgraph-api 0.10.x wraps `CREATE INDEX CONCURRENTLY ... store_prefix_idx`
-  in a transaction, which Postgres rejects. Until upstream fixes it,
-  run the workaround once after the first start (see
-  [docs/DEPLOY.md](DEPLOY.md#first-time-postgres-fix-langgraph-api-010x)):
-  ```sql
-  ALTER TABLE store ADD COLUMN IF NOT EXISTS prefix text;
-  UPDATE store SET prefix = namespace_path WHERE prefix IS NULL;
-  CREATE INDEX CONCURRENTLY IF NOT EXISTS store_prefix_idx
-    ON store USING btree (prefix text_pattern_ops);
-  INSERT INTO store_migrations (v) VALUES (29) ON CONFLICT DO NOTHING;
-  ```
-  Subsequent restarts skip already-applied migrations.
 
 ## CI (`CI.yml`)
 
@@ -239,7 +225,7 @@ pnpm test
 ## Updating
 
 - **Bump Node** — bump `.nvmrc`, `langgraph.json` `node_version`, and
-  the `langchain/langgraphjs-api` base tag in the `Dockerfile`.
+  the `node:22-bookworm-slim` base tag in the `Dockerfile`.
 - **Add a CI job** — append a new entry under `jobs:` in `CI.yml`.
 - **Add a CD channel** — extend the `resolve` job's branch logic; the
   build job picks the tag up automatically.

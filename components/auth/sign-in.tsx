@@ -19,6 +19,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
+import { isLogtoEnabledClient } from "@/lib/auth/logto-client";
 import { cn } from "@/lib/utils";
 import { ProviderButtons, type SocialLayout } from "./provider-buttons";
 
@@ -105,7 +106,9 @@ export function SignIn({ className, socialLayout, socialPosition = "bottom" }: S
     });
   };
 
-  const showSeparator = emailAndPassword?.enabled && socialProviders && socialProviders.length > 0;
+  const logtoEnabled = isLogtoEnabledClient();
+  const showEmailForm = Boolean(emailAndPassword?.enabled) && !logtoEnabled;
+  const showSeparator = showEmailForm && socialProviders && socialProviders.length > 0;
 
   return (
     <Card className={cn("w-full max-w-sm", className)}>
@@ -129,7 +132,7 @@ export function SignIn({ className, socialLayout, socialPosition = "bottom" }: S
             </>
           )}
 
-          {emailAndPassword?.enabled && (
+          {showEmailForm && (
             <form onSubmit={handleSubmit}>
               <FieldGroup>
                 <Field data-invalid={!!fieldErrors.email}>
@@ -261,17 +264,17 @@ export function SignIn({ className, socialLayout, socialPosition = "bottom" }: S
           )}
         </div>
 
-        <div className="flex flex-col gap-3 items-center w-full mt-4">
-          {emailAndPassword?.enabled && emailAndPassword?.forgotPassword && (
-            <Link
-              href={`${basePaths.auth}/${viewPaths.auth.forgotPassword}`}
-              className="self-center text-sm underline-offset-4 hover:underline"
-            >
-              {localization.auth.forgotPasswordLink}
-            </Link>
-          )}
+        {showEmailForm && (
+          <div className="flex flex-col gap-3 items-center w-full mt-4">
+            {emailAndPassword?.forgotPassword && (
+              <Link
+                href={`${basePaths.auth}/${viewPaths.auth.forgotPassword}`}
+                className="self-center text-sm underline-offset-4 hover:underline"
+              >
+                {localization.auth.forgotPasswordLink}
+              </Link>
+            )}
 
-          {emailAndPassword?.enabled && (
             <FieldDescription className="text-center">
               {localization.auth.needToCreateAnAccount}{" "}
               <Link
@@ -281,8 +284,8 @@ export function SignIn({ className, socialLayout, socialPosition = "bottom" }: S
                 {localization.auth.signUp}
               </Link>
             </FieldDescription>
-          )}
-        </div>
+          </div>
+        )}
       </CardContent>
     </Card>
   );
