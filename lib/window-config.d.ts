@@ -16,6 +16,8 @@ declare global {
       USER_ROLE_NAME?: string;
       /** "true" when LOGTO_ENDPOINT / LOGTO_APP_ID / LOGTO_APP_SECRET are all set. */
       LOGTO_ENABLED?: string;
+      /** Public Cloudflare Turnstile site key; set only when both site + secret keys are configured. */
+      TURNSTILE_SITE_KEY?: string;
     };
   }
 }

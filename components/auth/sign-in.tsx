@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { isLogtoEnabledClient } from "@/lib/auth/logto-client";
+import { hasCaptchaToken } from "@/lib/auth/turnstile-client";
 import { cn } from "@/lib/utils";
 import { ProviderButtons, type SocialLayout } from "./provider-buttons";
 
@@ -85,6 +86,7 @@ export function SignIn({ className, socialLayout, socialPosition = "bottom" }: S
   const isPending = signInMutating + signUpMutating > 0;
 
   const Captcha = plugins.find((plugin) => plugin.captchaComponent)?.captchaComponent;
+  const isCaptchaPending = Boolean(Captcha) && !hasCaptchaToken(fetchOptions);
 
   const [fieldErrors, setFieldErrors] = useState<{
     email?: string;
@@ -93,6 +95,7 @@ export function SignIn({ className, socialLayout, socialPosition = "bottom" }: S
 
   const handleSubmit = (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isCaptchaPending) return;
 
     const formData = new FormData(e.currentTarget);
     const email = formData.get("email") as string;
@@ -233,7 +236,7 @@ export function SignIn({ className, socialLayout, socialPosition = "bottom" }: S
                 )}
 
                 <div className="flex flex-col gap-3">
-                  <Button type="submit" disabled={isPending}>
+                  <Button type="submit" disabled={isPending || isCaptchaPending}>
                     {signInEmailPending && <Spinner />}
 
                     {localization.auth.signIn}

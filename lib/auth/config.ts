@@ -1,11 +1,17 @@
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { captcha } from "better-auth/plugins";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { buildLogtoOAuthConfig, getLogtoConfig, LOGTO_PROVIDER_ID } from "@/lib/auth/logto";
 import * as authSchema from "@/lib/auth/schema";
+import {
+  buildTurnstileCaptchaOptions,
+  getTurnstileConfig,
+  TURNSTILE_IP_HEADERS,
+} from "@/lib/auth/turnstile";
 import { sendVerificationEmail } from "@/lib/email/send-verification";
 
 const secret = process.env.BETTER_AUTH_SECRET;
@@ -14,6 +20,11 @@ if (!secret) throw new Error("BETTER_AUTH_SECRET is required");
 const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
 
 const logto = getLogtoConfig();
+const turnstile = getTurnstileConfig();
+const plugins = [
+  ...(logto ? [genericOAuth({ config: [buildLogtoOAuthConfig(logto)] })] : []),
+  ...(turnstile ? [captcha(buildTurnstileCaptchaOptions(turnstile, baseURL))] : []),
+];
 
 // ponytail: instantiating fresh on every HMR pass keeps config edits
 // (freshAge, plugins, etc.) live without a server restart. The slot type
@@ -160,6 +171,12 @@ export const auth =
       },
     },
     trustedOrigins: [baseURL],
+    advanced: {
+      ipAddress: {
+        ipAddressHeaders: [...TURNSTILE_IP_HEADERS],
+      },
+    },
+    ...(plugins.length > 0 ? { plugins } : {}),
     // Logto (FireTable ID) is the central IdP when configured; Better Auth stays
     // the local session layer. Unset LOGTO_* → nothing below is registered.
     // Trusting `logto` links an existing local account by email on first Logto
@@ -167,7 +184,6 @@ export const auth =
     // its default `true`, so an unverified local squatter can't absorb it.
     ...(logto
       ? {
-          plugins: [genericOAuth({ config: [buildLogtoOAuthConfig(logto)] })],
           account: {
             accountLinking: { enabled: true, trustedProviders: [LOGTO_PROVIDER_ID] },
           },

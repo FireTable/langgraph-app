@@ -10,6 +10,7 @@ import { Field, FieldDescription, FieldError, FieldGroup } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
+import { hasCaptchaToken } from "@/lib/auth/turnstile-client";
 import { cn } from "@/lib/utils";
 
 export type ForgotPasswordProps = {
@@ -34,11 +35,18 @@ export function ForgotPassword({ className }: ForgotPasswordProps) {
     onError: () => {
       resetFetchOptions();
     },
-    onSuccess: () => toast.success(localization.auth.passwordResetEmailSent),
+    onSuccess: () => {
+      toast.success(localization.auth.passwordResetEmailSent);
+      resetFetchOptions();
+    },
   });
+
+  const Captcha = plugins.find((plugin) => plugin.captchaComponent)?.captchaComponent;
+  const isCaptchaPending = Boolean(Captcha) && !hasCaptchaToken(fetchOptions);
 
   function handleSubmit(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (isCaptchaPending) return;
     const formData = new FormData(e.currentTarget);
     requestPasswordReset({
       email: formData.get("email") as string,
@@ -46,8 +54,6 @@ export function ForgotPassword({ className }: ForgotPasswordProps) {
       fetchOptions,
     });
   }
-
-  const Captcha = plugins.find((plugin) => plugin.captchaComponent)?.captchaComponent;
 
   const [fieldErrors, setFieldErrors] = useState<{
     email?: string;
@@ -104,7 +110,7 @@ export function ForgotPassword({ className }: ForgotPasswordProps) {
             )}
 
             <div className="flex flex-col gap-3">
-              <Button type="submit" disabled={isPending}>
+              <Button type="submit" disabled={isPending || isCaptchaPending}>
                 {isPending && <Spinner />}
 
                 {localization.auth.sendResetLink}

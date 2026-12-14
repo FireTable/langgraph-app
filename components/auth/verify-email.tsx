@@ -1,6 +1,6 @@
 "use client";
 
-import { useAuth, useSendVerificationEmail } from "@better-auth-ui/react";
+import { useAuth, useFetchOptions, useSendVerificationEmail } from "@better-auth-ui/react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FieldDescription } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
+import { hasCaptchaToken } from "@/lib/auth/turnstile-client";
 import { cn } from "@/lib/utils";
 import { OpenEmailButton } from "./open-email-button";
 
@@ -47,7 +48,9 @@ function useIsHydrated() {
  * @returns The verify-email card React element
  */
 export function VerifyEmail({ className }: VerifyEmailProps) {
-  const { authClient, basePaths, baseURL, localization, redirectTo, viewPaths, Link } = useAuth();
+  const { authClient, basePaths, baseURL, localization, plugins, redirectTo, viewPaths, Link } =
+    useAuth();
+  const { fetchOptions, resetFetchOptions } = useFetchOptions();
 
   const isHydrated = useIsHydrated();
   const [email, setEmail] = useState(
@@ -70,12 +73,18 @@ export function VerifyEmail({ className }: VerifyEmailProps) {
   }, [cooldown, email]);
 
   const { mutate: sendVerificationEmail, isPending } = useSendVerificationEmail(authClient, {
+    onError: () => {
+      resetFetchOptions();
+    },
     onSuccess: () => {
       toast.success(localization.auth.verificationEmailSent);
       setCooldown(RESEND_COOLDOWN_SECONDS);
+      resetFetchOptions();
     },
   });
 
+  const Captcha = plugins.find((plugin) => plugin.captchaComponent)?.captchaComponent;
+  const isCaptchaPending = Boolean(Captcha) && !hasCaptchaToken(fetchOptions);
   const isCoolingDown = cooldown > 0;
 
   return (
@@ -92,14 +101,21 @@ export function VerifyEmail({ className }: VerifyEmailProps) {
             <div className="flex flex-col gap-3">
               <OpenEmailButton email={email} />
 
+              {Captcha && (
+                <div className="flex justify-center">
+                  <Captcha localization={localization} />
+                </div>
+              )}
+
               <Button
                 type="button"
                 variant="outline"
-                disabled={!email || isCoolingDown || isPending}
+                disabled={!email || isCoolingDown || isPending || isCaptchaPending}
                 onClick={() =>
                   sendVerificationEmail({
                     email,
                     callbackURL: `${baseURL}${redirectTo}`,
+                    fetchOptions,
                   })
                 }
               >
